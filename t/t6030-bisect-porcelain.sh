@@ -158,6 +158,31 @@ test_expect_success 'bisect start without -- takes unknown arg as pathspec' '
 	test_grep bar ".git/BISECT_NAMES"
 '
 
+test_expect_success 'bisect start: BISECT_NAMES for each pathspec form' '
+	test_when_finished "git bisect reset" &&
+	git bisect start $HASH4 $HASH1 -- hello &&
+	echo " '\''--'\'' '\''hello'\''" >expect &&
+	test_cmp expect .git/BISECT_NAMES &&
+	git bisect reset &&
+	git bisect start $HASH4 $HASH1 hello hello &&
+	echo " '\''hello'\'' '\''hello'\''" >expect &&
+	test_cmp expect .git/BISECT_NAMES &&
+	# documents current behavior: a lone pathspec, or a bare "--", is dropped
+	git bisect reset &&
+	git bisect start $HASH4 $HASH1 hello &&
+	echo >expect &&
+	test_cmp expect .git/BISECT_NAMES &&
+	git bisect reset &&
+	git bisect start $HASH4 $HASH1 -- &&
+	test_cmp expect .git/BISECT_NAMES
+'
+
+test_expect_success 'bisect start: nonexistent pathspec exits 4 and cleans up' '
+	test_expect_code 4 git bisect start $HASH4 $HASH1 -- no-such-path 2>err &&
+	test_grep "bad path arguments" err &&
+	test_path_is_missing .git/BISECT_START
+'
+
 test_expect_success 'bisect reset: back in a branch checked out also elsewhere' '
 	echo "shared" > branch.expect &&
 	test_bisect_reset() {
@@ -283,6 +308,41 @@ test_expect_success 'bisect start: no ".git/BISECT_START" if checkout error' '
 	test_path_is_missing .git/BISECT_START &&
 	test -z "$(git for-each-ref "refs/bisect/*")" &&
 	git checkout HEAD hello
+'
+
+test_expect_success 'bisect start: BISECT_LOG records arguments as typed' '
+	test_when_finished "git bisect reset" &&
+	git bisect start --first-parent $HASH4 $HASH1 -- hello &&
+	cat >expect <<-EOF &&
+	git bisect start '\''--first-parent'\'' '\''$HASH4'\'' '\''$HASH1'\'' '\''--'\'' '\''hello'\''
+	EOF
+	grep "^git bisect start" .git/BISECT_LOG >actual &&
+	test_cmp expect actual
+'
+
+test_expect_success 'bisect start: unrecognized options' '
+	test_must_fail git bisect start --foo 2>err &&
+	test_grep "unrecognized option: .--foo." err &&
+	test_must_fail git bisect start --checkout 2>err &&
+	test_grep "unrecognized option: .--checkout." err &&
+	test_path_is_missing .git/BISECT_START
+'
+
+# documents current behavior: -h is a pathspec, not a request for help
+test_expect_success 'bisect start -h is not help' '
+	test_when_finished "git bisect reset" &&
+	git bisect start -h >out 2>err &&
+	test_grep "waiting for both" out &&
+	test_grep ! usage out &&
+	test_grep ! usage err
+'
+
+# documents current behavior: "found" is a lone pathspec, silently dropped
+test_expect_success 'bisect start: --reset-when-found takes no separate value' '
+	test_when_finished "git bisect reset" &&
+	git bisect start --reset-when-found found &&
+	echo original >expect &&
+	test_cmp expect .git/BISECT_RESET_WHEN_FOUND
 '
 
 # $HASH1 is good, $HASH4 is bad, we skip $HASH3
@@ -1209,6 +1269,38 @@ test_expect_success 'bisect replay with CRLF log' '
 	git bisect replay log_to_replay_crlf.txt >bisect_result_crlf &&
 	test_grep "$HASH2 is the first '\''new'\'' commit" bisect_result_crlf &&
 	git bisect reset
+'
+
+test_expect_success 'bisect log/replay keeps --first-parent' '
+	test_when_finished "git bisect reset" &&
+	git bisect start --first-parent $HASH4 $HASH1 &&
+	git bisect log >saved-log &&
+	test_grep -e "--first-parent" saved-log &&
+	git bisect reset &&
+	test_path_is_missing .git/BISECT_FIRST_PARENT &&
+	git bisect replay saved-log &&
+	test_path_is_file .git/BISECT_FIRST_PARENT
+'
+
+test_expect_success 'bisect log/replay keeps --reset-when-found=found' '
+	test_when_finished "git bisect reset" &&
+	git bisect start --reset-when-found=found $HASH4 $HASH1 &&
+	git bisect log >saved-log &&
+	git bisect reset &&
+	git bisect replay saved-log &&
+	echo found >expect &&
+	test_cmp expect .git/BISECT_RESET_WHEN_FOUND
+'
+
+test_expect_success 'bisect log/replay keeps terms of an options-only start' '
+	test_when_finished "git bisect reset" &&
+	git bisect start --term-old fast --term-new slow &&
+	git bisect log >saved-log &&
+	git bisect reset &&
+	git bisect replay saved-log &&
+	git bisect terms --term-old >actual &&
+	echo fast >expect &&
+	test_cmp expect actual
 '
 
 test_expect_success 'bisect cannot mix old/new and good/bad' '
