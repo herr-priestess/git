@@ -426,6 +426,47 @@ test_expect_success 'git bisect run: args, stdout and stderr: "--bisect-start" a
 	EOF_ERR
 "
 
+test_bisect_run_bogus () {
+	test_when_finished "git bisect reset" &&
+	git bisect start $HASH4 $HASH1 &&
+	test_must_fail git bisect run "$@" >out 2>err &&
+	test_grep "bogus exit code 127" err
+}
+
+# documents current behavior: the first argument is always the command
+test_expect_success 'bisect run: command starting with a dash' '
+	test_bisect_run_bogus -x &&
+	test_grep "running .-x.\$" out
+'
+
+test_expect_success 'bisect run: "--" before the command is the command' '
+	test_when_finished "rm -f run.sh" &&
+	write_script run.sh <<-\EOF &&
+	exit 127
+	EOF
+	test_bisect_run_bogus -- ./run.sh &&
+	test_grep "running .--. .\./run.sh." out
+'
+
+test_expect_success 'bisect run: unknown option is the command' '
+	test_bisect_run_bogus --unknown &&
+	test_grep "running .--unknown.\$" out
+'
+
+test_expect_success 'bisect run: --reset-when-found takes no separate value' '
+	test_bisect_run_bogus --reset-when-found found ./run.sh &&
+	test_grep "running .found. .\./run.sh." out
+'
+
+# documents current behavior: the file is written before the argc check
+test_expect_success 'bisect run: --reset-when-found without a command' '
+	test_when_finished "git bisect reset" &&
+	git bisect start $HASH4 $HASH1 &&
+	test_must_fail git bisect run --reset-when-found 2>err &&
+	test_grep "no command provided" err &&
+	test_bisect_state_file BISECT_RESET_WHEN_FOUND
+'
+
 test_expect_success 'git bisect run: negative exit code' "
 	write_script fail.sh <<-'EOF' &&
 	exit 255
