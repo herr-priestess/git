@@ -1270,6 +1270,41 @@ test_expect_success 'bisect terms rejects invalid terms' '
 	test_path_is_missing .git/BISECT_TERMS
 '
 
+test_expect_success 'bisect terms: default terms' '
+	test_when_finished "git bisect reset" &&
+	git bisect start $HASH4 $HASH1 &&
+	git bisect terms >actual &&
+	cat >expect <<-EOF &&
+	Your current terms are '\''good'\'' for the old state
+	and '\''bad'\'' for the new state.
+	EOF
+	test_cmp expect actual
+'
+
+test_expect_success 'bisect terms: --term-old and --term-new' '
+	test_when_finished "git bisect reset" &&
+	git bisect start --term-old fast --term-new slow &&
+	git bisect terms --term-old >actual &&
+	echo fast >expect &&
+	test_cmp expect actual &&
+	git bisect terms --term-new >actual &&
+	echo slow >expect &&
+	test_cmp expect actual
+'
+
+test_expect_success 'bisect terms: unknown option' '
+	test_when_finished "git bisect reset" &&
+	git bisect start $HASH4 $HASH1 &&
+	test_must_fail git bisect terms --bogus 2>err &&
+	test_grep "invalid argument --bogus for" err
+'
+
+test_expect_success 'bisect terms: two options are rejected' '
+	test_bisect_usage 1 git bisect terms --term-good --term-bad <<-EOF
+	error: '\''git bisect terms'\'' requires 0 or 1 argument
+	EOF
+'
+
 test_expect_success 'bisect start --term-* does store terms' '
 	git bisect reset &&
 	git bisect start --term-bad=one --term-good=two &&
