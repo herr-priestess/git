@@ -1480,6 +1480,8 @@ static int cmd_bisect__reset(int argc, const char **argv, const char *prefix UNU
 			     struct repository *repo UNUSED)
 {
 	int res;
+	argc--;
+	argv++;
 
 	if (argc > 1)
 		return error(_("'%s' requires either no argument or a commit"),
@@ -1495,6 +1497,8 @@ static int cmd_bisect__terms(int argc, const char **argv, const char *prefix UNU
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	if (argc > 1)
 		return error(_("'%s' requires 0 or 1 argument"),
@@ -1509,6 +1513,8 @@ static int cmd_bisect__start(int argc, const char **argv, const char *prefix UNU
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	set_terms(&terms, "bad", "good");
 	res = bisect_start(&terms, argc, argv);
@@ -1521,6 +1527,7 @@ static int cmd_bisect__next(int argc, const char **argv UNUSED, const char *pref
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
 
 	if (argc)
 		return error(_("'%s' requires 0 arguments"),
@@ -1544,6 +1551,8 @@ static int cmd_bisect__replay(int argc, const char **argv, const char *prefix UN
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	if (argc != 1)
 		return error(_("no logfile given"));
@@ -1558,6 +1567,8 @@ static int cmd_bisect__skip(int argc, const char **argv, const char *prefix UNUS
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	set_terms(&terms, "bad", "good");
 	if (get_terms(&terms, 1))
@@ -1572,6 +1583,8 @@ static int cmd_bisect__visualize(int argc, const char **argv, const char *prefix
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	if (get_terms(&terms, 1))
 		return error(_("no terms defined"));
@@ -1585,6 +1598,8 @@ static int cmd_bisect__run(int argc, const char **argv, const char *prefix UNUSE
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	if (!argc)
 		return error(_("'%s' failed: no command provided."), "git bisect run");
@@ -1638,8 +1653,6 @@ int cmd_bisect(int argc,
 			res = bisect_state(&terms, argc, argv);
 		free_terms(&terms);
 	} else {
-		argc--;
-		argv++;
 		res = fn(argc, argv, prefix, repo);
 	}
 
