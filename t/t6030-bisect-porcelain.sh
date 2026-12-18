@@ -84,7 +84,7 @@ test_expect_success 'bisect usage' "
 	error: 'git bisect reset' requires either no argument or a commit
 	EOF
 	test_bisect_usage 1 git bisect terms extra1 extra2 <<-\EOF &&
-	error: 'git bisect terms' requires 0 or 1 argument
+	error: 'git bisect terms' requires 0 arguments
 	EOF
 	test_bisect_usage 1 git bisect next extra1 <<-\EOF &&
 	error: 'git bisect next' requires 0 arguments
@@ -1176,7 +1176,7 @@ test_expect_success 'bisect cannot mix old/new and good/bad' '
 	test_must_fail git bisect old $HASH1
 '
 
-test_expect_success 'bisect terms needs 0 or 1 argument' '
+test_expect_success 'bisect terms takes 0 arguments' '
 	git bisect reset &&
 	test_must_fail git bisect terms only-one &&
 	test_must_fail git bisect terms 1 2 &&
@@ -1224,6 +1224,26 @@ test_expect_success 'bisect replay with term1 and term2' '
 	git bisect replay log_to_replay.txt >bisect_result &&
 	test_grep "$HASH2 is the first '\''term1'\'' commit" bisect_result &&
 	git bisect reset
+'
+
+test_expect_success 'bisect replay with terms --term-good' '
+	test_when_finished "git bisect reset" &&
+	cat >replay-log.txt <<-EOF &&
+	git bisect start '\''$HASH4'\'' '\''$HASH1'\''
+	git bisect terms '\''--term-good'\''
+	EOF
+	git bisect replay replay-log.txt >out &&
+	test_grep "^good$" out
+'
+
+test_expect_success 'bisect replay with terms --bogus' '
+	test_when_finished "git bisect reset" &&
+	cat >replay-log-bogus.txt <<-EOF &&
+	git bisect start '\''$HASH4'\'' '\''$HASH1'\''
+	git bisect terms '\''--bogus'\''
+	EOF
+	test_must_fail git bisect replay replay-log-bogus.txt 2>err &&
+	test_grep "invalid argument --bogus" err
 '
 
 test_expect_success 'bisect run term1 term2' '
@@ -1295,14 +1315,33 @@ test_expect_success 'bisect terms: --term-old and --term-new' '
 test_expect_success 'bisect terms: unknown option' '
 	test_when_finished "git bisect reset" &&
 	git bisect start $HASH4 $HASH1 &&
-	test_must_fail git bisect terms --bogus 2>err &&
-	test_grep "invalid argument --bogus for" err
+	test_expect_code 129 git bisect terms --bogus 2>err &&
+	test_grep "unknown option" err &&
+	test_expect_code 129 git bisect terms --no-term-good 2>err &&
+	test_grep "unknown option" err
 '
 
-test_expect_success 'bisect terms: two options are rejected' '
-	test_bisect_usage 1 git bisect terms --term-good --term-bad <<-EOF
-	error: '\''git bisect terms'\'' requires 0 or 1 argument
-	EOF
+test_expect_success 'bisect terms: conflicting options' '
+	test_expect_code 129 git bisect terms --term-good --term-bad 2>err &&
+	test_grep "cannot be used together" err
+'
+
+test_expect_success 'bisect terms: positional argument is rejected' '
+	test_must_fail git bisect terms foo 2>err &&
+	test_grep "requires 0 arguments" err
+'
+
+test_expect_success 'bisect terms: same mode twice is accepted' '
+	test_when_finished "git bisect reset" &&
+	git bisect start $HASH4 $HASH1 &&
+	git bisect terms --term-good --term-old >actual &&
+	echo good >expect &&
+	test_cmp expect actual
+'
+
+test_expect_success 'bisect terms -h prints usage' '
+	git bisect terms -h >out &&
+	test_grep "usage: git bisect terms" out
 '
 
 test_expect_success 'bisect start --term-* does store terms' '
