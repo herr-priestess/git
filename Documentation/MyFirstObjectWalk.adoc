@@ -67,7 +67,7 @@ We'll need to include the `parse-options.h` header.
 
 ...
 
-int cmd_walken(int argc, const char **argv, const char *prefix)
+int cmd_walken(int argc, const char **argv, const char *prefix, struct repository *repo)
 {
 	const char * const walken_usage[] = {
 		N_("git walken"),

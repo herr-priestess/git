@@ -97,8 +97,8 @@
  * How a built-in is called
  * ------------------------
  *
- * The implementation `cmd_foo()` takes three parameters, `argc`, `argv,
- * and `prefix`.  The first two are similar to what `main()` of a
+ * The implementation `cmd_foo()` takes four parameters, `argc`, `argv`,
+ * `prefix`, and `repo`.  The first two are similar to what `main()` of a
  * standalone command would be called with.
  *
  * When `RUN_SETUP` is specified in the `commands[]` table, and when you
@@ -107,6 +107,10 @@
  * to the subdirectory the command started from.  This allows you to
  * convert a user-supplied pathname (typically relative to that directory)
  * to a pathname relative to the top of the work tree.
+ *
+ * `repo` is the repository the command operates on. It is `NULL` if
+ * the command does not use `RUN_SETUP`, and also when `RUN_SETUP_GENTLY`
+ * is used outside of a repository.
  *
  * The return value from `cmd_foo()` becomes the exit status of the
  * command.

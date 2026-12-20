@@ -88,7 +88,7 @@ Steps to parse options
 . define `builtin_foo_options` array as described below
   in section 'Data Structure'.
 
-. in `cmd_foo(int argc, const char **argv, const char *prefix)`
+. in `cmd_foo(int argc, const char **argv, const char *prefix, struct repository *repo)`
   call
 
 	argc = parse_options(argc, argv, prefix, builtin_foo_options, builtin_foo_usage, flags);
