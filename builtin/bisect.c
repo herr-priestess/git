@@ -69,10 +69,21 @@ static const char * const git_bisect_usage[] = {
 	NULL
 };
 
+static const char * const git_bisect_terms_usage[] = {
+	BUILTIN_GIT_BISECT_TERMS_USAGE,
+	NULL
+};
+
 enum reset_when_found_mode {
 	RESET_WHEN_FOUND_NONE,
 	RESET_WHEN_FOUND_TO_ORIGINAL,
 	RESET_WHEN_FOUND_TO_FOUND,
+};
+
+enum bisect_term_kind {
+	TERM_NONE = 0,
+	TERM_GOOD,
+	TERM_BAD,
 };
 
 struct add_bisect_ref_data {
@@ -598,27 +609,18 @@ finish:
 	return res;
 }
 
-static int bisect_terms(struct bisect_terms *terms, const char *option)
+static int bisect_terms(struct bisect_terms *terms, enum bisect_term_kind kind)
 {
 	if (get_terms(terms, 0))
 		return error(_("no terms defined"));
 
-	if (!option) {
+	if (kind == TERM_NONE) {
 		printf(_("Your current terms are '%s' for the old state\n"
 			 "and '%s' for the new state.\n"),
 		       terms->term_good, terms->term_bad);
 		return 0;
 	}
-	if (one_of(option, "--term-good", "--term-old", NULL))
-		printf("%s\n", terms->term_good);
-	else if (one_of(option, "--term-bad", "--term-new", NULL))
-		printf("%s\n", terms->term_bad);
-	else
-		return error(_("invalid argument %s for 'git bisect terms'.\n"
-			       "Supported options are: "
-			       "--term-good|--term-old and "
-			       "--term-bad|--term-new."), option);
-
+	printf("%s\n", kind == TERM_GOOD ? terms->term_good : terms->term_bad);
 	return 0;
 }
 
@@ -1185,11 +1187,26 @@ static int process_replay_line(struct bisect_terms *terms, struct strbuf *line)
 	if (!strcmp(p, "terms")) {
 		struct strvec argv = STRVEC_INIT;
 		int res;
+		enum bisect_term_kind kind = TERM_NONE;
+
 		sq_dequote_to_strvec(rev, &argv);
-		res = bisect_terms(terms, argv.nr == 1 ? argv.v[0] : NULL);
+		if (argv.nr == 1) {
+			if (one_of(argv.v[0], "--term-good", "--term-old", NULL)) {
+				kind = TERM_GOOD;
+			} else if (one_of(argv.v[0], "--term-bad", "--term-new", NULL)) {
+				kind = TERM_BAD;
+			} else {
+				res = error(_("invalid argument %s for 'git bisect terms'"),
+					     argv.v[0]);
+				strvec_clear(&argv);
+				return res;
+			}
+		}
+		res = bisect_terms(terms, kind);
 		strvec_clear(&argv);
 		return res;
 	}
+
 	error(_("'%s'?? what are you talking about?"), p);
 
 	return -1;
@@ -1480,6 +1497,8 @@ static int cmd_bisect__reset(int argc, const char **argv, const char *prefix UNU
 			     struct repository *repo UNUSED)
 {
 	int res;
+	argc--;
+	argv++;
 
 	if (argc > 1)
 		return error(_("'%s' requires either no argument or a commit"),
@@ -1490,16 +1509,32 @@ static int cmd_bisect__reset(int argc, const char **argv, const char *prefix UNU
 	return bisect_clean_state();
 }
 
-static int cmd_bisect__terms(int argc, const char **argv, const char *prefix UNUSED,
+static int cmd_bisect__terms(int argc, const char **argv, const char *prefix,
 			     struct repository *repo UNUSED)
 {
 	int res;
+	enum bisect_term_kind kind = TERM_NONE;
 	struct bisect_terms terms = { 0 };
+	struct option options[] = {
+		OPT_CMDMODE(0, "term-good", &kind,
+			    N_("print the term for the old state"), TERM_GOOD),
+		OPT_CMDMODE(0, "term-old", &kind,
+			    N_("print the term for the old state"), TERM_GOOD),
+		OPT_CMDMODE(0, "term-bad", &kind,
+			    N_("print the term for the new state"), TERM_BAD),
+		OPT_CMDMODE(0, "term-new", &kind,
+			    N_("print the term for the new state"), TERM_BAD),
+		OPT_END()
+	};
 
-	if (argc > 1)
-		return error(_("'%s' requires 0 or 1 argument"),
+	argc = parse_options(argc, argv, prefix, options,
+			     git_bisect_terms_usage, 0);
+
+	if (argc > 0)
+		return error(_("'%s' requires 0 arguments"),
 			     "git bisect terms");
-	res = bisect_terms(&terms, argc == 1 ? argv[0] : NULL);
+
+	res = bisect_terms(&terms, kind);
 	free_terms(&terms);
 	return res;
 }
@@ -1509,6 +1544,8 @@ static int cmd_bisect__start(int argc, const char **argv, const char *prefix UNU
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	set_terms(&terms, "bad", "good");
 	res = bisect_start(&terms, argc, argv);
@@ -1521,6 +1558,7 @@ static int cmd_bisect__next(int argc, const char **argv UNUSED, const char *pref
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
 
 	if (argc)
 		return error(_("'%s' requires 0 arguments"),
@@ -1544,6 +1582,8 @@ static int cmd_bisect__replay(int argc, const char **argv, const char *prefix UN
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	if (argc != 1)
 		return error(_("no logfile given"));
@@ -1558,6 +1598,8 @@ static int cmd_bisect__skip(int argc, const char **argv, const char *prefix UNUS
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	set_terms(&terms, "bad", "good");
 	if (get_terms(&terms, 1))
@@ -1572,6 +1614,8 @@ static int cmd_bisect__visualize(int argc, const char **argv, const char *prefix
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	if (get_terms(&terms, 1))
 		return error(_("no terms defined"));
@@ -1585,6 +1629,8 @@ static int cmd_bisect__run(int argc, const char **argv, const char *prefix UNUSE
 {
 	int res;
 	struct bisect_terms terms = { 0 };
+	argc--;
+	argv++;
 
 	if (!argc)
 		return error(_("'%s' failed: no command provided."), "git bisect run");
@@ -1638,8 +1684,6 @@ int cmd_bisect(int argc,
 			res = bisect_state(&terms, argc, argv);
 		free_terms(&terms);
 	} else {
-		argc--;
-		argv++;
 		res = fn(argc, argv, prefix, repo);
 	}
 
